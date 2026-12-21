@@ -11,6 +11,9 @@ from prompts import JARVIS_SYSTEM_PROMPT
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_TEMPERATURE = 0.7
+DEFAULT_VOICE = "en-GB-RyanNeural"
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8000
 _PLACEHOLDER_KEYS = {"your_gemini_api_key_here", "your-api-key-here", ""}
 
 
@@ -22,6 +25,9 @@ class Settings:
     model: str = DEFAULT_MODEL
     temperature: float = DEFAULT_TEMPERATURE
     system_instruction: str = JARVIS_SYSTEM_PROMPT
+    voice: str = DEFAULT_VOICE
+    host: str = DEFAULT_HOST
+    port: int = DEFAULT_PORT
 
 
 def load_settings() -> Settings:
@@ -57,9 +63,26 @@ def load_settings() -> Settings:
     else:
         temperature = DEFAULT_TEMPERATURE
 
+    voice = os.getenv("JARVIS_VOICE", DEFAULT_VOICE).strip() or DEFAULT_VOICE
+    host = os.getenv("JARVIS_HOST", DEFAULT_HOST).strip() or DEFAULT_HOST
+
+    raw_port = os.getenv("JARVIS_PORT", "").strip()
+    if raw_port:
+        try:
+            port = int(raw_port)
+        except ValueError as exc:
+            raise ValueError(f"JARVIS_PORT must be an integer, got {raw_port!r}.") from exc
+        if not 1 <= port <= 65535:
+            raise ValueError(f"JARVIS_PORT must be between 1 and 65535, got {port}.")
+    else:
+        port = DEFAULT_PORT
+
     return Settings(
         api_key=api_key,
         model=model,
         temperature=temperature,
         system_instruction=JARVIS_SYSTEM_PROMPT,
+        voice=voice,
+        host=host,
+        port=port,
     )

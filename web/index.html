@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JARVIS // v0.2</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="hud-shell">
+    <!-- Top HUD Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">JARVIS</span>
+        <span class="brand-tag">v0.2</span>
+        <span class="model-pill" id="model-pill">gemini-3.5-flash-lite</span>
+      </div>
+
+      <div class="stats-strip" aria-label="System telemetry">
+        <div class="stat-item">
+          <span class="stat-label">CPU</span>
+          <span class="stat-value" id="stat-cpu">--%</span>
+        </div>
+        <span class="stat-sep" aria-hidden="true"></span>
+        <div class="stat-item">
+          <span class="stat-label">RAM</span>
+          <span class="stat-value" id="stat-ram">--%</span>
+        </div>
+        <span class="stat-sep" id="stat-bat-sep" aria-hidden="true" hidden></span>
+        <div class="stat-item" id="stat-bat-wrap" hidden>
+          <span class="stat-label">BAT</span>
+          <span class="stat-value" id="stat-bat">--%</span>
+        </div>
+        <span class="stat-sep" aria-hidden="true"></span>
+        <div class="stat-item">
+          <span class="stat-label">TIME</span>
+          <span class="stat-value stat-time" id="stat-time">--:--:--</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Central Status Orb -->
+      <section class="orb-stage" aria-live="polite">
+        <div class="orb-container" id="orb" data-state="idle">
+          <div class="orb-ring orb-ring-outer"></div>
+          <div class="orb-ring orb-ring-mid"></div>
+          <div class="orb-ring orb-ring-arc"></div>
+          <div class="orb-halo"></div>
+          <div class="orb-core">
+            <div class="orb-bars" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+        </div>
+        <div class="orb-meta">
+          <span class="status-label" id="status-label">STANDBY</span>
+          <span class="mute-badge" id="mute-badge" hidden>MUTED</span>
+        </div>
+      </section>
+
+      <!-- Real-Time Chat Feed -->
+      <section class="chat-feed" id="chat-feed" aria-label="Conversation">
+        <!-- Messages rendered by app.js -->
+      </section>
+    </main>
+
+    <!-- Bottom Control Dock -->
+    <footer class="dock-wrap">
+      <div class="dock">
+        <button
+          type="button"
+          class="icon-btn mic-btn"
+          id="mic-btn"
+          title="Push to talk (voice input)"
+          aria-label="Toggle microphone input"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+            <path d="M5 10a7 7 0 0 0 14 0"></path>
+            <line x1="12" y1="17" x2="12" y2="22"></line>
+            <line x1="8" y1="22" x2="16" y2="22"></line>
+          </svg>
+        </button>
+
+        <form class="chat-form" id="chat-form" autocomplete="off">
+          <textarea
+            id="chat-input"
+            rows="1"
+            placeholder="Command JARVIS…  (Enter to send, Shift+Enter for newline)"
+            aria-label="Message JARVIS"
+          ></textarea>
+          <button
+            type="submit"
+            class="send-btn"
+            id="send-btn"
+            title="Send message"
+            aria-label="Send message"
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </button>
+        </form>
+
+        <div class="dock-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            id="mute-btn"
+            title="Mute voice output"
+            aria-label="Toggle voice mute"
+            aria-pressed="false"
+          >
+            <svg id="icon-vol-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+              <path d="M19 5a10 10 0 0 1 0 14"></path>
+            </svg>
+            <svg id="icon-vol-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="icon-btn"
+            id="clear-btn"
+            title="Clear conversation memory (/clear)"
+            aria-label="Clear conversation memory"
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6"></path>
+              <path d="M14 11v6"></path>
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="dock-hint" id="dock-hint">
+        Tools ready: system stats · allowlisted Windows apps · web launch
+      </div>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

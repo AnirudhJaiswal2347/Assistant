@@ -7,7 +7,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from assistant.engine import JarvisEngine
+from assistant.tools import get_system_stats
+from assistant.voice import VoiceError, VoiceSynthesizer, listen_once
 from prompts import CLEAR_CONFIRMATIONS, SIGN_OFFS
+
+
+@dataclass(frozen=True, slots=True)
+class CommandContext:
+    """Shared runtime dependencies passed to slash-command handlers."""
+
+    engine: JarvisEngine
+    voice: VoiceSynthesizer | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,9 +26,11 @@ class CommandResult:
 
     message: str | None = None
     should_exit: bool = False
+    speak: bool = True
+    submit_message: str | None = None
 
 
-CommandHandler = Callable[[JarvisEngine, str], CommandResult]
+CommandHandler = Callable[[CommandContext, str], CommandResult]
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +43,7 @@ class CommandSpec:
 
 
 class CommandRegistry:
-    """Maps slash commands (e.g., `/clear`, `/exit`) to handlers."""
+    """Maps slash commands (e.g., `/clear`, `/exit`, `/mute`) to handlers."""
 
     def __init__(self) -> None:
         self._commands: dict[str, CommandSpec] = {}
@@ -58,7 +70,13 @@ class CommandRegistry:
         """Return registered command names in insertion order."""
         return tuple(self._commands.keys())
 
-    def dispatch(self, raw_input: str, engine: JarvisEngine) -> CommandResult | None:
+    def dispatch(
+        self,
+        raw_input: str,
+        engine: JarvisEngine,
+        *,
+        voice: VoiceSynthesizer | None = None,
+    ) -> CommandResult | None:
         """Execute a slash command if `raw_input` matches one.
 
         Returns `None` when input is not a slash command so the caller can
@@ -79,24 +97,103 @@ class CommandRegistry:
                 message=(
                     f"Unrecognised command `{cmd_name}`. "
                     f"Available commands: {available}."
-                )
+                ),
+                speak=False,
             )
 
-        return spec.handler(engine, args)
+        return spec.handler(CommandContext(engine=engine, voice=voice), args)
 
 
-def _handle_clear(engine: JarvisEngine, _args: str) -> CommandResult:
-    engine.reset()
+def _handle_clear(ctx: CommandContext, _args: str) -> CommandResult:
+    ctx.engine.reset()
     return CommandResult(message=random.choice(CLEAR_CONFIRMATIONS))
 
 
-def _handle_exit(_engine: JarvisEngine, _args: str) -> CommandResult:
+def _handle_exit(_ctx: CommandContext, _args: str) -> CommandResult:
     return CommandResult(message=random.choice(SIGN_OFFS), should_exit=True)
 
 
+def _handle_mute(ctx: CommandContext, _args: str) -> CommandResult:
+    if ctx.voice is None:
+        return CommandResult(message="Voice output is already disabled.", speak=False)
+    ctx.voice.set_muted(True)
+    return CommandResult(message="Voice output muted. Silence restored.", speak=False)
+
+
+def _handle_unmute(ctx: CommandContext, _args: str) -> CommandResult:
+    if ctx.voice is None:
+        return CommandResult(
+            message="Voice subsystem is not attached in this session.",
+            speak=False,
+        )
+    ctx.voice.set_muted(False)
+    return CommandResult(
+        message="Voice output restored. Try to savor the restraint.",
+        speak=True,
+    )
+
+
+def _handle_voice(ctx: CommandContext, args: str) -> CommandResult:
+    if ctx.voice is None:
+        return CommandResult(
+            message="Voice subsystem is not attached in this session.",
+            speak=False,
+        )
+    action = args.strip().lower()
+    if action in {"on", "unmute"}:
+        ctx.voice.set_muted(False)
+    elif action in {"off", "mute"}:
+        ctx.voice.set_muted(True)
+    elif action == "":
+        ctx.voice.toggle_mute()
+    else:
+        return CommandResult(
+            message="Usage: /voice [on|off]",
+            speak=False,
+        )
+
+    state = "muted" if ctx.voice.muted else f"active ({ctx.voice.voice_name})"
+    return CommandResult(
+        message=f"Voice output is now {state}.",
+        speak=not ctx.voice.muted,
+    )
+
+
+def _handle_stats(_ctx: CommandContext, _args: str) -> CommandResult:
+    stats = get_system_stats()
+    parts = [
+        f"CPU {stats['cpu_percent']}%",
+        f"RAM {stats['ram_percent']}% ({stats['ram_used_gb']}/{stats['ram_total_gb']} GB)",
+    ]
+    if stats["battery"] is not None:
+        charging = "charging" if stats["battery"]["plugged_in"] else "on battery"
+        parts.append(f"Battery {stats['battery']['percent']}% ({charging})")
+    parts.append(stats["current_time"])
+    return CommandResult(message=" | ".join(parts), speak=False)
+
+
+def _handle_listen(_ctx: CommandContext, _args: str) -> CommandResult:
+    print("\nJARVIS: Listening…")
+    try:
+        transcript = listen_once()
+    except VoiceError as exc:
+        return CommandResult(message=str(exc), speak=False)
+
+    if not transcript:
+        return CommandResult(message="I didn't catch anything intelligible.", speak=False)
+
+    print(f"You (voice): {transcript}")
+    return CommandResult(submit_message=transcript, speak=False)
+
+
 def build_default_registry() -> CommandRegistry:
-    """Create the default command registry with v0.1 built-in commands."""
+    """Create the default command registry with v0.2 built-in commands."""
     registry = CommandRegistry()
     registry.register("/clear", _handle_clear, description="Reset session memory")
+    registry.register("/stats", _handle_stats, description="Show system telemetry")
+    registry.register("/mute", _handle_mute, description="Mute speech output")
+    registry.register("/unmute", _handle_unmute, description="Unmute speech output")
+    registry.register("/voice", _handle_voice, description="Toggle speech output")
+    registry.register("/listen", _handle_listen, description="Optional CLI mic input")
     registry.register("/exit", _handle_exit, description="Exit JARVIS")
     return registry
